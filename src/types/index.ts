@@ -23,8 +23,27 @@ export interface TaskItem {
   /** Specific Jalali date keys (YYYY-MM-DD) where a recurring task was completed */
   completedDates?: string[]
   reminderOffsetMinutes?: ReminderOffsetMinutes
+  /** Marks a past incomplete task as reviewed/dismissed from Smart Daily Rollover */
+  rolloverReviewed?: boolean
   sourceIdeaId?: string
   createdAt: string
+}
+
+export interface DayTemplateTask {
+  title: string
+  /** 24h HH:MM string (e.g., "08:30") */
+  startTime: string
+  durationMinutes: number
+  category: string
+  color?: AccentColor
+}
+
+export interface DayTemplate {
+  id: string
+  name: string
+  icon: 'graduation' | 'rocket' | 'sparkles' | 'briefcase' | 'heart'
+  color: AccentColor
+  tasks: DayTemplateTask[]
 }
 
 export interface FocusSession {
@@ -72,6 +91,7 @@ export interface AppDataStore {
   version: 1
   tasks: TaskItem[]
   ideas: IdeaItem[]
+  templates: DayTemplate[]
   settings: AppSettings
   isDemoData: boolean
 }

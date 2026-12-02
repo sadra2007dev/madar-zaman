@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { ACCENT_COLOR_LIST, ACCENT_COLORS } from '../constants/colors'
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock'
 import type {
   AccentColor,
   ReminderOffsetMinutes,
@@ -198,7 +199,7 @@ function TaskModalSheet({
       animate={{ y: 0, opacity: 1 }}
       exit={{ y: '100%', opacity: 0 }}
       transition={SPRING}
-      className="relative z-10 w-full max-w-md liquid-glass-strong rounded-t-[34px] sm:rounded-[34px] p-5 pb-safe max-h-[92dvh] overflow-y-auto no-scrollbar"
+      className="relative z-10 w-full max-w-md liquid-glass-strong rounded-t-[34px] sm:rounded-[34px] p-5 pb-safe max-h-[90dvh] overflow-y-auto modal-scroll no-scrollbar"
     >
       <div className="w-10 h-1 rounded-full bg-white/20 mx-auto mb-4 sm:hidden" />
 
@@ -550,6 +551,8 @@ export function TaskModal({
   onClose,
   onSave,
 }: TaskModalProps) {
+  useBodyScrollLock(isOpen && Boolean(draft))
+
   return (
     <AnimatePresence>
       {isOpen && draft && (
@@ -559,7 +562,7 @@ export function TaskModal({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="absolute inset-0 bg-black/75 backdrop-blur-md"
+            className="absolute inset-0 bg-black/75 backdrop-blur-md touch-none"
           />
 
           <TaskModalSheet

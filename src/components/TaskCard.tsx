@@ -44,7 +44,7 @@ export function TaskCard({
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, x: 24, scale: 0.95 }}
       transition={SPRING}
-      className="liquid-glass rounded-[26px] p-4 overflow-hidden group"
+      className="liquid-glass rounded-[26px] p-4 overflow-hidden group touch-pan-y"
       style={
         isFocused
           ? {

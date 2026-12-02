@@ -1,5 +1,68 @@
-import type { AppDataStore } from '../types'
+import type { AppDataStore, DayTemplate } from '../types'
 import { addDaysToJalaliKey, getTodayJalaliKey } from '../utils/jalali'
+
+export function createStarterTemplates(): DayTemplate[] {
+  return [
+    {
+      id: 'template-university',
+      name: 'روز دانشگاهی',
+      icon: 'graduation',
+      color: 'cyan',
+      tasks: [
+        {
+          title: 'حضور در کلاس و یادداشت‌برداری فعال',
+          startTime: '08:30',
+          durationMinutes: 90,
+          category: 'توسعه و کد',
+          color: 'cyan',
+        },
+        {
+          title: 'مطالعه جزوه و حل تمرین درسی',
+          startTime: '11:00',
+          durationMinutes: 120,
+          category: 'تمرکز عمیق',
+          color: 'blue',
+        },
+        {
+          title: 'مرور نکات و آماده‌سازی جلسه بعد',
+          startTime: '16:00',
+          durationMinutes: 60,
+          category: 'طراحی و خلاقیت',
+          color: 'magenta',
+        },
+      ],
+    },
+    {
+      id: 'template-project',
+      name: 'روز پروژه‌محور',
+      icon: 'rocket',
+      color: 'blue',
+      tasks: [
+        {
+          title: 'بلوک تمرکز عمیق: پیاده‌سازی قابلیت اصلی',
+          startTime: '09:00',
+          durationMinutes: 120,
+          category: 'تمرکز عمیق',
+          color: 'blue',
+        },
+        {
+          title: 'هماهنگی تیمی و بازبینی پیشرفت',
+          startTime: '12:00',
+          durationMinutes: 60,
+          category: 'جلسه و ارتباط',
+          color: 'amber',
+        },
+        {
+          title: 'تست، بهینه‌سازی و مستندسازی',
+          startTime: '15:30',
+          durationMinutes: 90,
+          category: 'توسعه و کد',
+          color: 'cyan',
+        },
+      ],
+    },
+  ]
+}
 
 export function createStarterData(): AppDataStore {
   const today = getTodayJalaliKey()
@@ -15,6 +78,7 @@ export function createStarterData(): AppDataStore {
       activeHoursPerDay: 16,
       dayStartHour: 7,
     },
+    templates: createStarterTemplates(),
     tasks: [
       {
         id: 'demo-task-prev-1',
@@ -29,6 +93,7 @@ export function createStarterData(): AppDataStore {
         recurrenceDays: [],
         completedDates: [],
         reminderOffsetMinutes: null,
+        rolloverReviewed: false,
         createdAt: nowIso,
       },
       {
@@ -44,6 +109,7 @@ export function createStarterData(): AppDataStore {
         recurrenceDays: [],
         completedDates: [],
         reminderOffsetMinutes: null,
+        rolloverReviewed: false,
         createdAt: nowIso,
       },
       {
@@ -59,6 +125,7 @@ export function createStarterData(): AppDataStore {
         recurrenceDays: [],
         completedDates: [],
         reminderOffsetMinutes: 10,
+        rolloverReviewed: false,
         createdAt: nowIso,
       },
       {
@@ -74,6 +141,7 @@ export function createStarterData(): AppDataStore {
         recurrenceDays: [],
         completedDates: [],
         reminderOffsetMinutes: 5,
+        rolloverReviewed: false,
         createdAt: nowIso,
       },
       {
@@ -89,6 +157,7 @@ export function createStarterData(): AppDataStore {
         recurrenceDays: [0, 2, 4],
         completedDates: [],
         reminderOffsetMinutes: 15,
+        rolloverReviewed: false,
         createdAt: nowIso,
       },
       {
@@ -104,6 +173,7 @@ export function createStarterData(): AppDataStore {
         recurrenceDays: [],
         completedDates: [],
         reminderOffsetMinutes: 0,
+        rolloverReviewed: false,
         createdAt: nowIso,
       },
       {
@@ -119,6 +189,7 @@ export function createStarterData(): AppDataStore {
         recurrenceDays: [],
         completedDates: [],
         reminderOffsetMinutes: 10,
+        rolloverReviewed: false,
         createdAt: nowIso,
       },
       {
@@ -134,6 +205,7 @@ export function createStarterData(): AppDataStore {
         recurrenceDays: [],
         completedDates: [],
         reminderOffsetMinutes: 5,
+        rolloverReviewed: false,
         createdAt: nowIso,
       },
       {
@@ -149,6 +221,7 @@ export function createStarterData(): AppDataStore {
         recurrenceDays: [],
         completedDates: [],
         reminderOffsetMinutes: null,
+        rolloverReviewed: false,
         createdAt: nowIso,
       },
     ],

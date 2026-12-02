@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { BellRing, Download, RotateCcw, Sliders, Trash2, Upload, X } from 'lucide-react'
+import { BellRing, BookmarkPlus, Download, RotateCcw, Sliders, Trash2, Upload, X } from 'lucide-react'
 import { useRef, useState } from 'react'
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock'
 import type { AppDataStore, AppSettings } from '../types'
 import { scheduleTestNotification } from '../utils/notifications'
 import { toPersianDigits } from '../utils/persian'
@@ -14,6 +15,7 @@ interface SettingsModalProps {
   onImportStore: (imported: AppDataStore) => void
   onClearDemoData: () => void
   onRestoreDemoData: () => void
+  onOpenSaveTemplate: () => void
 }
 
 const SPRING = { type: 'spring' as const, stiffness: 320, damping: 28 }
@@ -26,9 +28,11 @@ export function SettingsModal({
   onImportStore,
   onClearDemoData,
   onRestoreDemoData,
+  onOpenSaveTemplate,
 }: SettingsModalProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
+  useBodyScrollLock(isOpen)
 
   const handleExport = () => {
     const blob = new Blob([JSON.stringify(store, null, 2)], { type: 'application/json' })
@@ -71,7 +75,7 @@ export function SettingsModal({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="absolute inset-0 bg-black/75 backdrop-blur-md"
+            className="absolute inset-0 bg-black/75 backdrop-blur-md touch-none"
           />
 
           <motion.div
@@ -79,7 +83,7 @@ export function SettingsModal({
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: '100%', opacity: 0 }}
             transition={SPRING}
-            className="relative z-10 w-full max-w-md liquid-glass-strong rounded-t-[34px] sm:rounded-[34px] p-5 pb-safe space-y-4 max-h-[90dvh] overflow-y-auto no-scrollbar"
+            className="relative z-10 w-full max-w-md liquid-glass-strong rounded-t-[34px] sm:rounded-[34px] p-5 pb-safe space-y-4 max-h-[90dvh] overflow-y-auto modal-scroll no-scrollbar"
           >
             <div className="w-10 h-1 rounded-full bg-white/20 mx-auto sm:hidden" />
 
@@ -129,7 +133,7 @@ export function SettingsModal({
 
             {/* Offline Notification Test (Capacitor Android Ready) */}
             <div className="rounded-3xl bg-white/[0.05] border border-white/10 p-4 space-y-2.5">
-              <span className="text-xs font-semibold text-white block">یادآورهای آفلاین</span>
+              <span className="text-xs font-semibold text-white block">یادآورها و الگوهای روزانه</span>
               <button
                 type="button"
                 onClick={handleTestNotification}
@@ -137,6 +141,17 @@ export function SettingsModal({
               >
                 <BellRing className="w-4 h-4 text-amber-300" />
                 <span>تست یادآور (۵ ثانیه دیگر)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose()
+                  onOpenSaveTemplate()
+                }}
+                className="w-full py-2.5 px-3 rounded-2xl bg-cyan-500/15 border border-cyan-400/35 text-xs font-semibold text-cyan-100 flex items-center justify-center gap-2 hover:bg-cyan-500/25 active:scale-95 transition cursor-pointer"
+              >
+                <BookmarkPlus className="w-4 h-4 text-cyan-300" />
+                <span>ذخیره چیدمان امروز به‌عنوان الگو</span>
               </button>
             </div>
 

@@ -1,22 +1,26 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { History, Plus, Settings, Sparkles } from 'lucide-react'
+import { LayoutTemplate, Plus, Settings, Sparkles } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { BottomNav } from './components/BottomNav'
 import { DotMatrixRing } from './components/DotMatrixRing'
 import { IdeasHub } from './components/IdeasHub'
 import { JalaliCalendar } from './components/JalaliCalendar'
 import { QuickIdeaModal } from './components/QuickIdeaModal'
+import { RolloverBanner } from './components/RolloverBanner'
+import { RolloverReviewModal } from './components/RolloverReviewModal'
 import { SettingsModal } from './components/SettingsModal'
 import { TaskCard } from './components/TaskCard'
 import { TaskModal, type TaskModalDraft } from './components/TaskModal'
+import { TemplatesModal } from './components/TemplatesModal'
 import { TomorrowOverview } from './components/TomorrowOverview'
-import { ACCENT_COLORS } from './constants/colors'
+import { ACCENT_COLOR_LIST, ACCENT_COLORS } from './constants/colors'
 import { createStarterData } from './data/starterData'
 import type {
   AccentColor,
   ActiveTab,
   AppDataStore,
   AppSettings,
+  DayTemplate,
   FocusSession,
   IdeaItem,
   IdeasSubTab,
@@ -37,7 +41,13 @@ import {
   saveFocusSession,
   saveStore,
 } from './utils/storage'
-import { getTasksForDate } from './utils/tasks'
+import {
+  getTasksForDate,
+  hhmmToMinutes,
+  minutesToHHMM,
+  resolveSlotForRollover,
+} from './utils/tasks'
+import { syncWidgetSummary } from './utils/widgetBridge'
 
 const SPRING = { type: 'spring' as const, stiffness: 320, damping: 28 }
 const POMODORO_SECONDS = 25 * 60
@@ -88,6 +98,11 @@ export function App() {
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false)
   const [isIdeaModalOpen, setIsIdeaModalOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [isRolloverModalOpen, setIsRolloverModalOpen] = useState(false)
+  const [templatesModalState, setTemplatesModalState] = useState<{
+    open: boolean
+    focusSave: boolean
+  }>({ open: false, focusSave: false })
   const [toastMessage, setToastMessage] = useState<string | null>(null)
 
   // Live Focus Mode state with timestamp-accurate countdown
@@ -101,6 +116,10 @@ export function App() {
   useEffect(() => {
     void syncAllTaskNotifications(store.tasks)
   }, [store.tasks])
+
+  useEffect(() => {
+    void syncWidgetSummary(store.tasks, store.settings)
+  }, [store.tasks, store.settings])
 
   useEffect(() => {
     saveFocusSession(focusSession)
@@ -143,8 +162,17 @@ export function App() {
     [store.tasks, tomorrowDate],
   )
 
-  const pastUnfinishedTasks = useMemo(
-    () => store.tasks.filter((t) => t.recurrence === 'none' && t.date < todayDate && !t.completed),
+  const unreviewedPastTasks = useMemo(
+    () =>
+      store.tasks
+        .filter(
+          (t) =>
+            t.recurrence === 'none' &&
+            t.date < todayDate &&
+            !t.completed &&
+            !t.rolloverReviewed,
+        )
+        .sort((a, b) => a.date.localeCompare(b.date) || a.startMinutes - b.startMinutes),
     [store.tasks, todayDate],
   )
 
@@ -224,6 +252,7 @@ export function App() {
                 recurrence: draft.recurrence,
                 recurrenceDays: draft.recurrenceDays,
                 reminderOffsetMinutes: draft.reminderOffsetMinutes,
+                rolloverReviewed: false,
               }
             : t,
         ),
@@ -243,6 +272,7 @@ export function App() {
         recurrenceDays: draft.recurrenceDays,
         completedDates: [],
         reminderOffsetMinutes: draft.reminderOffsetMinutes,
+        rolloverReviewed: false,
         sourceIdeaId: draft.sourceIdeaId,
         createdAt: new Date().toISOString(),
       }
@@ -272,6 +302,154 @@ export function App() {
     }))
   }
 
+  // Smart Rollover Actions
+  const moveRolloverTasksToDate = (taskIds: string[], targetDate: string) => {
+    if (taskIds.length === 0) return
+    const idSet = new Set(taskIds)
+
+    setStore((prev) => {
+      // Keep non-target tasks first so sequential placement sees already-placed slots
+      let workingTasks = prev.tasks.filter((t) => !idSet.has(t.id))
+      const toMove = prev.tasks.filter((t) => idSet.has(t.id))
+
+      for (const task of toMove) {
+        const duration = Math.max(15, task.endMinutes - task.startMinutes)
+        const slot = resolveSlotForRollover(
+          workingTasks,
+          targetDate,
+          task.startMinutes,
+          duration,
+          prev.settings.dayStartHour,
+        )
+        workingTasks = [
+          ...workingTasks,
+          {
+            ...task,
+            date: targetDate,
+            startMinutes: slot.startMinutes,
+            endMinutes: slot.endMinutes,
+            rolloverReviewed: false,
+          },
+        ]
+      }
+
+      return {
+        ...prev,
+        tasks: workingTasks,
+      }
+    })
+
+    setSelectedDate(targetDate)
+    const label = targetDate === todayDate ? 'امروز' : 'فردا'
+    setToastMessage(`${toPersianDigits(taskIds.length)} تسک به ${label} منتقل شد`)
+  }
+
+  const handleDismissRollover = () => {
+    if (unreviewedPastTasks.length === 0) return
+    const idSet = new Set(unreviewedPastTasks.map((t) => t.id))
+    setStore((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) => (idSet.has(t.id) ? { ...t, rolloverReviewed: true } : t)),
+    }))
+    setToastMessage('تسک‌های گذشته نادیده گرفته شدند')
+  }
+
+  const handleDeleteRolloverTasks = (taskIds: string[]) => {
+    const idSet = new Set(taskIds)
+    setStore((prev) => ({
+      ...prev,
+      tasks: prev.tasks.filter((t) => !idSet.has(t.id)),
+    }))
+    setToastMessage(`${toPersianDigits(taskIds.length)} تسک حذف شد`)
+  }
+
+  // Day Templates Actions
+  const handleSaveCurrentAsTemplate = (input: {
+    name: string
+    icon: DayTemplate['icon']
+    color: AccentColor
+  }) => {
+    const tasksToSave = selectedDayTasks.map((t) => ({
+      title: t.title,
+      startTime: minutesToHHMM(t.startMinutes),
+      durationMinutes: Math.max(15, t.endMinutes - t.startMinutes),
+      category: t.categoryLabel,
+      color: t.color,
+    }))
+    const newTemplate: DayTemplate = {
+      id: crypto.randomUUID(),
+      name: input.name,
+      icon: input.icon,
+      color: input.color,
+      tasks: tasksToSave,
+    }
+    setStore((prev) => ({
+      ...prev,
+      isDemoData: false,
+      templates: [newTemplate, ...prev.templates],
+    }))
+    setToastMessage(`الگوی «${input.name}» ذخیره شد`)
+  }
+
+  const handleUpdateTemplate = (id: string, patch: Partial<DayTemplate>) => {
+    setStore((prev) => ({
+      ...prev,
+      templates: prev.templates.map((tpl) => (tpl.id === id ? { ...tpl, ...patch } : tpl)),
+    }))
+  }
+
+  const handleDeleteTemplate = (id: string) => {
+    setStore((prev) => ({
+      ...prev,
+      templates: prev.templates.filter((tpl) => tpl.id !== id),
+    }))
+    setToastMessage('الگو حذف شد')
+  }
+
+  const handleApplyTemplate = (template: DayTemplate, mode: 'append' | 'replace') => {
+    const nowIso = new Date().toISOString()
+    setStore((prev) => {
+      const baseTasks =
+        mode === 'replace'
+          ? prev.tasks.filter((t) => !(t.recurrence === 'none' && t.date === selectedDate))
+          : prev.tasks
+
+      const generated: TaskItem[] = template.tasks.map((tplTask) => {
+        const startMinutes = hhmmToMinutes(tplTask.startTime)
+        const endMinutes = Math.min(1440, startMinutes + tplTask.durationMinutes)
+        const matchedColor =
+          tplTask.color ??
+          ACCENT_COLOR_LIST.find((c) => c.defaultCategory === tplTask.category)?.id ??
+          template.color
+
+        return {
+          id: crypto.randomUUID(),
+          title: tplTask.title,
+          date: selectedDate,
+          startMinutes,
+          endMinutes,
+          color: matchedColor,
+          categoryLabel: tplTask.category || ACCENT_COLORS[matchedColor].defaultCategory,
+          completed: false,
+          recurrence: 'none',
+          recurrenceDays: [],
+          completedDates: [],
+          reminderOffsetMinutes: null,
+          rolloverReviewed: false,
+          createdAt: nowIso,
+        }
+      })
+
+      return {
+        ...prev,
+        isDemoData: false,
+        tasks: [...baseTasks, ...generated],
+      }
+    })
+    setToastMessage(`الگوی «${template.name}» اعمال شد`)
+  }
+
+  // Focus Mode Handlers
   const handleStartFocus = (task: TaskItem) => {
     const now = Date.now()
     const taskDurationSeconds = Math.max(60, (task.endMinutes - task.startMinutes) * 60)
@@ -344,21 +522,7 @@ export function App() {
     setFocusSession(null)
   }
 
-  const handleRolloverToToday = () => {
-    if (pastUnfinishedTasks.length === 0) return
-    const count = pastUnfinishedTasks.length
-    setStore((prev) => ({
-      ...prev,
-      tasks: prev.tasks.map((t) =>
-        t.recurrence === 'none' && t.date < todayDate && !t.completed
-          ? { ...t, date: todayDate }
-          : t,
-      ),
-    }))
-    setSelectedDate(todayDate)
-    setToastMessage(`${toPersianDigits(count)} کار ناتمام به امروز منتقل شد`)
-  }
-
+  // Ideas Handlers
   const handleAddIdea = (input: {
     title: string
     description?: string
@@ -428,7 +592,7 @@ export function App() {
   }
 
   return (
-    <div className="min-h-dvh bg-black text-white relative overflow-x-hidden">
+    <div className="min-h-dvh bg-black text-white relative overflow-x-clip touch-pan-y">
       {/* Subtle AMOLED ambient top corner aura */}
       <div
         aria-hidden="true"
@@ -442,7 +606,7 @@ export function App() {
       />
 
       {/* Centered Mobile-First App Container */}
-      <div className="relative z-10 max-w-md mx-auto px-4 pt-safe pb-32">
+      <div className="relative z-10 max-w-md mx-auto px-4 pt-safe pb-bottom-nav">
         {/* Minimal Header */}
         <header className="flex items-center justify-between py-2 mb-3">
           <div>
@@ -480,6 +644,23 @@ export function App() {
               transition={SPRING}
               className="space-y-4"
             >
+              {/* Smart Daily Rollover Banner near top of Today view */}
+              <AnimatePresence>
+                {selectedDate === todayDate && unreviewedPastTasks.length > 0 && (
+                  <RolloverBanner
+                    count={unreviewedPastTasks.length}
+                    onMoveAllToToday={() =>
+                      moveRolloverTasksToDate(
+                        unreviewedPastTasks.map((t) => t.id),
+                        todayDate,
+                      )
+                    }
+                    onOpenReview={() => setIsRolloverModalOpen(true)}
+                    onDismiss={handleDismissRollover}
+                  />
+                )}
+              </AnimatePresence>
+
               {/* Hero Dot-Matrix Time Capacity Ring + Live Focus Mode + 24h Timeline */}
               <DotMatrixRing
                 tasks={selectedDayTasks}
@@ -501,35 +682,9 @@ export function App() {
                 onSelectDate={setSelectedDate}
               />
 
-              {/* Smart Rollover Pill */}
-              <AnimatePresence>
-                {pastUnfinishedTasks.length > 0 && (
-                  <motion.button
-                    type="button"
-                    initial={{ opacity: 0, y: -8, scale: 0.96 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, height: 0, marginTop: 0 }}
-                    transition={SPRING}
-                    onClick={handleRolloverToToday}
-                    className="w-full liquid-glass rounded-full px-4 py-2.5 flex items-center justify-between gap-2 text-xs font-medium text-amber-200 border-amber-400/25 hover:bg-white/[0.09] active:scale-[0.99] transition cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2">
-                      <History className="w-4 h-4 text-amber-400" />
-                      <span>
-                        انتقال {toPersianDigits(pastUnfinishedTasks.length)} کار ناتمام گذشته به
-                        امروز
-                      </span>
-                    </span>
-                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-200">
-                      انتقال
-                    </span>
-                  </motion.button>
-                )}
-              </AnimatePresence>
-
               {/* Selected Day Tasks Section */}
               <section className="space-y-2.5">
-                <div className="flex items-center justify-between px-1">
+                <div className="flex items-center justify-between gap-2 px-1">
                   <h2 className="text-sm font-bold text-white flex items-center gap-2">
                     <span>
                       {selectedDate === todayDate
@@ -541,14 +696,25 @@ export function App() {
                     </span>
                   </h2>
 
-                  <button
-                    type="button"
-                    onClick={() => openNewTaskModal()}
-                    className="text-[11px] font-semibold text-cyan-300 hover:text-cyan-200 flex items-center gap-1 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>زمان جدید</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setTemplatesModalState({ open: true, focusSave: false })}
+                      className="text-[11px] font-semibold text-white/75 hover:text-white bg-white/[0.06] border border-white/12 px-2.5 py-1 rounded-full flex items-center gap-1 active:scale-95 transition cursor-pointer"
+                    >
+                      <LayoutTemplate className="w-3 h-3 text-cyan-300" />
+                      <span>اعمال الگو</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openNewTaskModal()}
+                      className="text-[11px] font-semibold text-cyan-300 hover:text-cyan-200 flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>زمان جدید</span>
+                    </button>
+                  </div>
                 </div>
 
                 {selectedDayTasks.length === 0 ? (
@@ -563,17 +729,28 @@ export function App() {
                         این روز هنوز خالی است
                       </p>
                       <p className="text-xs text-white/45 mt-1">
-                        یک بلوک زمانی جدید برای تمرکز یا کارهای روزانه اضافه کنید.
+                        یک بلوک زمانی جدید اضافه کنید یا یکی از الگوهای آماده را اعمال کنید.
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => openNewTaskModal()}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold bg-blue-600/30 border border-blue-400/45 text-blue-100 hover:bg-blue-600/45 transition cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>افزودن کار به این روز</span>
-                    </button>
+                    <div className="flex items-center justify-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => openNewTaskModal()}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold bg-blue-600/30 border border-blue-400/45 text-blue-100 hover:bg-blue-600/45 transition cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>افزودن کار</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setTemplatesModalState({ open: true, focusSave: false })}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold bg-white/[0.08] border border-white/15 text-white/90 hover:bg-white/14 transition cursor-pointer"
+                      >
+                        <LayoutTemplate className="w-3.5 h-3.5 text-cyan-300" />
+                        <span>اعمال الگو</span>
+                      </button>
+                    </div>
                   </motion.div>
                 ) : (
                   <div className="space-y-2.5">
@@ -590,6 +767,17 @@ export function App() {
                         />
                       ))}
                     </AnimatePresence>
+
+                    <div className="flex justify-end pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setTemplatesModalState({ open: true, focusSave: true })}
+                        className="text-[11px] font-medium text-white/55 hover:text-cyan-300 transition flex items-center gap-1.5 px-2 py-1 cursor-pointer"
+                      >
+                        <LayoutTemplate className="w-3.5 h-3.5" />
+                        <span>ذخیره چیدمان امروز به‌عنوان الگو</span>
+                      </button>
+                    </div>
                   </div>
                 )}
               </section>
@@ -667,6 +855,29 @@ export function App() {
         onSave={handleAddIdea}
       />
 
+      <RolloverReviewModal
+        isOpen={isRolloverModalOpen}
+        tasks={unreviewedPastTasks}
+        onClose={() => setIsRolloverModalOpen(false)}
+        onMoveToToday={(ids) => moveRolloverTasksToDate(ids, todayDate)}
+        onMoveToTomorrow={(ids) => moveRolloverTasksToDate(ids, tomorrowDate)}
+        onDeleteTasks={handleDeleteRolloverTasks}
+        onDismissAll={handleDismissRollover}
+      />
+
+      <TemplatesModal
+        isOpen={templatesModalState.open}
+        selectedDate={selectedDate}
+        selectedDayTasks={selectedDayTasks}
+        templates={store.templates}
+        initialFocusSave={templatesModalState.focusSave}
+        onClose={() => setTemplatesModalState({ open: false, focusSave: false })}
+        onSaveCurrentAsTemplate={handleSaveCurrentAsTemplate}
+        onUpdateTemplate={handleUpdateTemplate}
+        onDeleteTemplate={handleDeleteTemplate}
+        onApplyTemplate={handleApplyTemplate}
+      />
+
       <SettingsModal
         isOpen={isSettingsOpen}
         store={store}
@@ -675,12 +886,13 @@ export function App() {
         onImportStore={(imported) => setStore(imported)}
         onClearDemoData={() => {
           setFocusSession(null)
-          setStore(clearToEmptyStore(store.settings))
+          setStore(clearToEmptyStore(store.settings, store.templates))
         }}
         onRestoreDemoData={() => {
           setFocusSession(null)
           setStore(createStarterData())
         }}
+        onOpenSaveTemplate={() => setTemplatesModalState({ open: true, focusSave: true })}
       />
     </div>
   )

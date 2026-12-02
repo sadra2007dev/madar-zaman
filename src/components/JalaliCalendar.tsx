@@ -75,7 +75,7 @@ export function JalaliCalendar({
   const isTodaySelected = selectedDate === todayDate
 
   return (
-    <section className="liquid-glass rounded-[28px] p-3.5">
+    <section className="liquid-glass rounded-[28px] p-3.5 touch-pan-y">
       {/* Header Row */}
       <div className="flex items-center justify-between gap-2 mb-3 px-1">
         <button

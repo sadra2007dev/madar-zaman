@@ -1,8 +1,10 @@
-import { createStarterData } from '../data/starterData'
+import { createStarterData, createStarterTemplates } from '../data/starterData'
 import type {
   AccentColor,
   AppDataStore,
   AppSettings,
+  DayTemplate,
+  DayTemplateTask,
   FocusSession,
   IdeaItem,
   ReminderOffsetMinutes,
@@ -15,6 +17,7 @@ const FOCUS_STORAGE_KEY = 'madar_zaman_focus_v1'
 const VALID_COLORS: AccentColor[] = ['blue', 'amber', 'magenta', 'cyan', 'mint']
 const VALID_RECURRENCE: TaskRecurrence[] = ['none', 'daily', 'weekly']
 const VALID_REMINDERS: ReminderOffsetMinutes[] = [null, 0, 5, 10, 15]
+const VALID_ICONS: DayTemplate['icon'][] = ['graduation', 'rocket', 'sparkles', 'briefcase', 'heart']
 
 export function loadStore(): AppDataStore {
   try {
@@ -80,11 +83,15 @@ export function saveFocusSession(session: FocusSession | null): void {
   }
 }
 
-export function clearToEmptyStore(currentSettings?: AppSettings): AppDataStore {
+export function clearToEmptyStore(
+  currentSettings?: AppSettings,
+  currentTemplates?: DayTemplate[],
+): AppDataStore {
   const empty: AppDataStore = {
     version: 1,
     tasks: [],
     ideas: [],
+    templates: currentTemplates ?? createStarterTemplates(),
     settings: currentSettings ?? { activeHoursPerDay: 16, dayStartHour: 7 },
     isDemoData: false,
   }
@@ -173,6 +180,7 @@ export function sanitizeStore(raw: unknown): AppDataStore {
             recurrenceDays,
             completedDates,
             reminderOffsetMinutes,
+            rolloverReviewed: Boolean(t.rolloverReviewed),
             sourceIdeaId: typeof t.sourceIdeaId === 'string' ? t.sourceIdeaId : undefined,
             createdAt: typeof t.createdAt === 'string' ? t.createdAt : new Date().toISOString(),
           }
@@ -211,10 +219,47 @@ export function sanitizeStore(raw: unknown): AppDataStore {
         })
     : []
 
+  const templates: DayTemplate[] = Array.isArray(obj.templates)
+    ? obj.templates
+        .filter((tpl): tpl is Record<string, unknown> => Boolean(tpl && typeof tpl === 'object'))
+        .map((tpl) => {
+          const color = VALID_COLORS.includes(tpl.color as AccentColor)
+            ? (tpl.color as AccentColor)
+            : 'blue'
+          const icon = VALID_ICONS.includes(tpl.icon as DayTemplate['icon'])
+            ? (tpl.icon as DayTemplate['icon'])
+            : 'sparkles'
+          const tplTasks: DayTemplateTask[] = Array.isArray(tpl.tasks)
+            ? tpl.tasks
+                .filter((tk): tk is Record<string, unknown> => Boolean(tk && typeof tk === 'object'))
+                .map((tk) => ({
+                  title: typeof tk.title === 'string' ? tk.title : 'کار بدون عنوان',
+                  startTime:
+                    typeof tk.startTime === 'string' && /^\d{2}:\d{2}$/.test(tk.startTime)
+                      ? tk.startTime
+                      : '09:00',
+                  durationMinutes: Math.max(15, Math.min(720, Number(tk.durationMinutes) || 60)),
+                  category: typeof tk.category === 'string' ? tk.category : 'برنامه',
+                  color: VALID_COLORS.includes(tk.color as AccentColor)
+                    ? (tk.color as AccentColor)
+                    : color,
+                }))
+            : []
+          return {
+            id: typeof tpl.id === 'string' && tpl.id ? tpl.id : crypto.randomUUID(),
+            name: typeof tpl.name === 'string' && tpl.name ? tpl.name : 'الگوی روزانه',
+            icon,
+            color,
+            tasks: tplTasks,
+          }
+        })
+    : createStarterTemplates()
+
   return {
     version: 1,
     tasks,
     ideas,
+    templates,
     settings,
     isDemoData: Boolean(obj.isDemoData),
   }

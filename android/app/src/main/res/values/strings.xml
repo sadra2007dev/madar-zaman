@@ -4,4 +4,5 @@
     <string name="title_activity_main">مدار زمان</string>
     <string name="package_name">com.sadra.madarzaman</string>
     <string name="custom_url_scheme">com.sadra.madarzaman</string>
+    <string name="widget_description">نمایش برنامه بعدی، تاریخ شمسی و ظرفیت باقی‌مانده امروز</string>
 </resources>

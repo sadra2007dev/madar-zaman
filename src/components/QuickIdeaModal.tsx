@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Lightbulb, Rocket, X } from 'lucide-react'
 import { useState } from 'react'
 import { ACCENT_COLOR_LIST, ACCENT_COLORS } from '../constants/colors'
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock'
 import type { AccentColor, IdeaStatus } from '../types'
 
 interface QuickIdeaModalProps {
@@ -51,7 +52,7 @@ function QuickIdeaSheet({
       animate={{ y: 0, opacity: 1 }}
       exit={{ y: '100%', opacity: 0 }}
       transition={SPRING}
-      className="relative z-10 w-full max-w-md liquid-glass-strong rounded-t-[34px] sm:rounded-[34px] p-5 pb-safe space-y-4"
+      className="relative z-10 w-full max-w-md liquid-glass-strong rounded-t-[34px] sm:rounded-[34px] p-5 pb-safe space-y-4 max-h-[90dvh] overflow-y-auto modal-scroll no-scrollbar"
     >
       <div className="w-10 h-1 rounded-full bg-white/20 mx-auto sm:hidden" />
 
@@ -156,6 +157,8 @@ export function QuickIdeaModal({
   onClose,
   onSave,
 }: QuickIdeaModalProps) {
+  useBodyScrollLock(isOpen)
+
   return (
     <AnimatePresence>
       {isOpen && (
@@ -165,7 +168,7 @@ export function QuickIdeaModal({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="absolute inset-0 bg-black/75 backdrop-blur-md"
+            className="absolute inset-0 bg-black/75 backdrop-blur-md touch-none"
           />
 
           <QuickIdeaSheet

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { ACCENT_COLOR_LIST, ACCENT_COLORS } from '../constants/colors'
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock'
 import type { AccentColor, IdeaItem, IdeasSubTab } from '../types'
 import { toPersianDigits } from '../utils/persian'
 
@@ -54,6 +55,7 @@ export function IdeasHub({
   const [editTitle, setEditTitle] = useState('')
   const [editDesc, setEditDesc] = useState('')
   const [editNotes, setEditNotes] = useState('')
+  useBodyScrollLock(Boolean(editingIdea))
 
   const activeIdeas = useMemo(() => ideas.filter((i) => i.status === 'active'), [ideas])
 
@@ -201,7 +203,10 @@ export function IdeasHub({
                   <span className="text-[11px] text-white/40">ورق بزنید ←</span>
                 </div>
 
-                <div className="flex gap-3.5 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-2 -mx-1 px-1">
+                <div
+                  className="flex gap-3.5 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-2 -mx-1 px-1"
+                  style={{ touchAction: 'pan-x pan-y', WebkitOverflowScrolling: 'touch' }}
+                >
                   {activeIdeas.map((idea) => {
                     const theme = ACCENT_COLORS[idea.color]
                     const isExpanded = expandedActiveId === idea.id
@@ -576,7 +581,7 @@ export function IdeasHub({
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.94 }}
                         transition={SPRING}
-                        className="liquid-glass rounded-[26px] p-4 overflow-hidden"
+                        className="liquid-glass rounded-[26px] p-4 overflow-hidden touch-pan-y"
                       >
                         <div
                           className="pointer-events-none absolute -bottom-10 left-1/2 -translate-x-1/2 w-[70%] h-20 rounded-full blur-2xl opacity-30"
@@ -668,7 +673,7 @@ export function IdeasHub({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setEditingIdea(null)}
-              className="absolute inset-0 bg-black/75 backdrop-blur-md"
+              className="absolute inset-0 bg-black/75 backdrop-blur-md touch-none"
             />
             <motion.form
               onSubmit={saveEditModal}
@@ -676,7 +681,7 @@ export function IdeasHub({
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: '100%', opacity: 0 }}
               transition={SPRING}
-              className="relative z-10 w-full max-w-md liquid-glass-strong rounded-t-[34px] sm:rounded-[34px] p-5 pb-safe space-y-4"
+              className="relative z-10 w-full max-w-md liquid-glass-strong rounded-t-[34px] sm:rounded-[34px] p-5 pb-safe space-y-4 max-h-[90dvh] overflow-y-auto modal-scroll no-scrollbar"
             >
               <div className="flex items-center justify-between">
                 <h3 className="text-base font-bold text-white">ویرایش ایده</h3>
